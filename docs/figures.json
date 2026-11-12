@@ -1,0 +1,27 @@
+{
+  "flow_has_accent_key": false,
+  "flow_stage_count": 13,
+  "flow_stage_titles": [
+    "Encode states and select sites",
+    "Estimate pairwise distances",
+    "Build a neighbour-joining tree",
+    "Build alternative starts",
+    "Fit the rate model",
+    "Prepare scoring sites",
+    "Fit initial branch lengths",
+    "Score local tree swaps",
+    "Accept the best NNI swap",
+    "Refit branch lengths",
+    "Try leaf prune-and-regraft",
+    "Fit branches after leaf moves",
+    "Select and write the tree"
+  ],
+  "tool": "Tree Likelihood",
+  "category": "phylo",
+  "ontology_task": "phylo",
+  "feed_date": "2026-11-11",
+  "ontology_row_count": 27,
+  "tool_method_count": 8,
+  "ontology_outside_count": 0,
+  "ontology_alt": "Tree Likelihood ranks 17 of 24 in phylo (Combined 50.5, SOTA baseline 82.4). It uses 8 ontology methods; 0 are outside the reference library."
+}

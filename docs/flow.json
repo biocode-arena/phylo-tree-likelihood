@@ -1,0 +1,824 @@
+{
+  "schema_version": "toolrepo-flow/1",
+  "tool": "Tree Likelihood",
+  "category": "phylo",
+  "source": {
+    "files": [
+      "build.sh",
+      "main.cpp",
+      "run.sh"
+    ]
+  },
+  "author": {
+    "model": "gpt-6-astra",
+    "date": "2026-11-11"
+  },
+  "inputs": [
+    {
+      "id": "alignment",
+      "label": "Alignment",
+      "format": "FASTA",
+      "read": true
+    }
+  ],
+  "outputs": [
+    {
+      "id": "tree",
+      "label": "Inferred tree",
+      "format": "Newick"
+    }
+  ],
+  "stages": [
+    {
+      "id": "prepare",
+      "title": "Encode states and select sites",
+      "detail": "Refine (R): small ≤80 taxa, ≤2,500 sites; large >180 taxa. Encode 4/20 states; rank and subsample sites.",
+      "methods": [],
+      "condition": null,
+      "drops": null,
+      "reads": [
+        "alignment"
+      ],
+      "evidence": [
+        {
+          "file": "main.cpp",
+          "lines": [
+            557,
+            557
+          ],
+          "snippet": "Alignment a=read_fasta(argv[1]);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            61,
+            62
+          ],
+          "snippet": "for (auto &z:a.seq) for(char c:z) if (!is_dna_char(c)) { dna=false; break; }"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            82,
+            85
+          ],
+          "snippet": "if (a.n<=200) want=a.L;"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            94,
+            94
+          ],
+          "snippet": "double score=(double)valid/a.n * (distinct>1 ? 1.0 : 0.03);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            104,
+            104
+          ],
+          "snippet": "out.push_back(rank[std::min((int)rank.size()-1,i*stride)] .second);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            106,
+            106
+          ],
+          "snippet": "if(out.empty()) out.push_back(0);"
+        }
+      ]
+    },
+    {
+      "id": "distance",
+      "title": "Estimate pairwise distances",
+      "detail": "Power-correct known-state mismatches with shape 0.6; cap at 8; use DNA 2 or protein 3 if overlap <4.",
+      "methods": [
+        "distance_estimation/pairwise_distance/pairwise_sequence_distance"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "main.cpp",
+          "lines": [
+            125,
+            125
+          ],
+          "snippet": "if(x<a.K&&y<a.K){ov++; same+=(x==y);}"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            127,
+            127
+          ],
+          "snippet": "if(ov<4) q= (a.K==4?2.0:3.0);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            135,
+            135
+          ],
+          "snippet": "q = v>1e-7 ? (3.0*.6/4.0)*(std::pow(v,-1.0/.6)-1.0) : 8.0;"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            138,
+            138
+          ],
+          "snippet": "q = v>1e-7 ? (19.0*.6/20.0)*(std::pow(v,-1.0/.6)-1.0) : 8.0;"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            141,
+            141
+          ],
+          "snippet": "z.at(i,j)=z.at(j,i)=(float)std::min(q,8.0);"
+        }
+      ]
+    },
+    {
+      "id": "join",
+      "title": "Build a neighbour-joining tree",
+      "detail": "Scan all pairs for ≤1,000 taxa; otherwise keep 16 candidates below 5,000 taxa, else 10.",
+      "methods": [
+        "starting_tree/distance_based/neighbor_joining"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "main.cpp",
+          "lines": [
+            174,
+            174
+          ],
+          "snippet": "bool exact=n<=1000;"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            175,
+            175
+          ],
+          "snippet": "int K=exact?n:(n<5000?16:10);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            205,
+            205
+          ],
+          "snippet": "double q=da(i,j)-(r[i]+r[j])/(m-2.0);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            214,
+            214
+          ],
+          "snippet": "for(int j:cc) if(j!=i)"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            230,
+            230
+          ],
+          "snippet": "float v=.5f*(da(bi,x)+da(bj,x)-dij); if(v<0)v=0;"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            560,
+            560
+          ],
+          "snippet": "Tree tr=neighbor_join(a,D,threads);"
+        }
+      ]
+    },
+    {
+      "id": "restart",
+      "title": "Build alternative starts",
+      "detail": "Raise distances to 0.72, 0.9, 1 and 1.28; rebuild each start by neighbour joining.",
+      "methods": [
+        "topology_search/multi_start/independent_multi_start"
+      ],
+      "condition": "If ≤80 taxa",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "main.cpp",
+          "lines": [
+            561,
+            561
+          ],
+          "snippet": "if(!std::getenv(\"TREEBUILD_NO_ML\") && a.n<=80) {"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            566,
+            566
+          ],
+          "snippet": "const double powers[4]={.72,.9,1.0,1.28};"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            570,
+            570
+          ],
+          "snippet": "D2.at(i,j)=(float)std::pow(std::max(1e-5,(double)D.at(i,j)),pw);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            571,
+            571
+          ],
+          "snippet": "Tree cand=neighbor_join(a,D2,threads);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            572,
+            572
+          ],
+          "snippet": "double ll=ml_search(cand,a,threads);"
+        }
+      ]
+    },
+    {
+      "id": "model",
+      "title": "Fit the rate model",
+      "detail": "DNA GTR or protein F81; one extra count per state; mean substitution rate 1.",
+      "methods": [
+        "substitution_model/nucleotide_model/general_time_reversible",
+        "substitution_model/state_frequencies/state_frequency_estimation"
+      ],
+      "condition": "If R",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "main.cpp",
+          "lines": [
+            264,
+            264
+          ],
+          "snippet": "for(int i=0;i<K;i++)pi[i]=(cnt[i]+1.0)/(total+K);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            278,
+            278
+          ],
+          "snippet": "double s=pair[i][j]+pair[j][i]+2.0;"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            279,
+            279
+          ],
+          "snippet": "Q[i][j]=s*pi[j];"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            282,
+            282
+          ],
+          "snippet": "for(int i=0;i<K;i++)for(int j=0;j<K;j++)if(i!=j)Q[i][j]=pi[j];"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            285,
+            285
+          ],
+          "snippet": "for(int i=0;i<K;i++)for(int j=0;j<K;j++)Q[i][j]/=scale;"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            455,
+            455
+          ],
+          "snippet": "Model model; model.fit(a);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            513,
+            513
+          ],
+          "snippet": "Model model; model.fit(a);"
+        }
+      ]
+    },
+    {
+      "id": "patterns",
+      "title": "Prepare scoring sites",
+      "detail": "Small: count patterns. Large: sample 64/32/16 sites at 1,000/3,000 taxon cutoffs.",
+      "methods": [],
+      "condition": "If small/large",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "main.cpp",
+          "lines": [
+            328,
+            328
+          ],
+          "snippet": "ix.emplace(std::move(key),k);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            329,
+            329
+          ],
+          "snippet": "else p[it->second].count++;"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            455,
+            455
+          ],
+          "snippet": "auto pats=make_patterns(a);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            512,
+            512
+          ],
+          "snippet": "int wanted=(a.n<=1000?64:(a.n<=3000?32:16));"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            514,
+            514
+          ],
+          "snippet": "vector<Pattern> pats=sample_patterns(a,wanted);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            337,
+            337
+          ],
+          "snippet": "int col=(int)((long long)k*a.L/take);"
+        }
+      ]
+    },
+    {
+      "id": "prefit",
+      "title": "Fit initial branch lengths",
+      "detail": "Make one pass over all edges; test ×0.5, ×1 and ×2, clipped to [1e-5,6]; keep score gains.",
+      "methods": [],
+      "condition": "If small",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "main.cpp",
+          "lines": [
+            461,
+            461
+          ],
+          "snippet": "double vals[3]={old*.5,old,old*2.0};"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            462,
+            462
+          ],
+          "snippet": "double y=std::max(.00001,std::min(6.0,x));"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            470,
+            470
+          ],
+          "snippet": "fit_branches(a.n<=80?1:0);"
+        }
+      ]
+    },
+    {
+      "id": "score",
+      "title": "Score local tree swaps",
+      "detail": "Test both NNI swaps at fixed lengths; sum log scores over rates 0.1, 0.4, 1 and 2.5.",
+      "methods": [
+        "likelihood_evaluation/approximate_evaluation/local_move_scoring"
+      ],
+      "condition": "If small/large",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "main.cpp",
+          "lines": [
+            257,
+            257
+          ],
+          "snippet": "double rates[4] = {.1,.4,1.0,2.5};"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            351,
+            351
+          ],
+          "snippet": "model.P(e.len,c,&pm[((size_t)u*4+c)*K*K]);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            353,
+            353
+          ],
+          "snippet": "for(auto &pat:pats) for(int cat=0;cat<4;cat++) {"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            357,
+            357
+          ],
+          "snippet": "const double *P=&pm[((size_t)u*4+cat)*K*K];"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            360,
+            360
+          ],
+          "snippet": "ll += pat.count*std::log(std::max(site,1e-300));"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            482,
+            482
+          ],
+          "snippet": "for(int z=0;z<2;z++) {"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            485,
+            485
+          ],
+          "snippet": "double q=likelihood(tr,model,pats);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            530,
+            530
+          ],
+          "snippet": "double q=likelihood(tr,model,pats);"
+        }
+      ]
+    },
+    {
+      "id": "nni",
+      "title": "Accept the best NNI swap",
+      "detail": "Require gain >1e-7; small: up to 3 scoring rounds; large: one scan of ≤200/80/40 edges by taxon count.",
+      "methods": [
+        "topology_search/local_rearrangement/nni_hill_climbing"
+      ],
+      "condition": "If small/large",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "main.cpp",
+          "lines": [
+            471,
+            471
+          ],
+          "snippet": "int rounds=(a.n<=80?3:1);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            487,
+            487
+          ],
+          "snippet": "if(q>best+1e-7){best=q;bu=u;bv=v;bx=x;by=y;}"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            490,
+            491
+          ],
+          "snippet": "double lx=tr.edge_len(bu,bx),ly=tr.edge_len(bv,by);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            492,
+            492
+          ],
+          "snippet": "tr.connect(bu,by,ly);tr.connect(bv,bx,lx);cur=best;"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            518,
+            518
+          ],
+          "snippet": "int lim=(a.n<=1000?200:(a.n<=3000?80:40));"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            532,
+            532
+          ],
+          "snippet": "tr.connect(bu,by,ly);tr.connect(bv,bx,lx);cur=best;"
+        }
+      ]
+    },
+    {
+      "id": "fit",
+      "title": "Refit branch lengths",
+      "detail": "Small: 2 passes at ×0.45/0.7/1/1.5/2.5. Large: ≤40 or ≤12 edges at ×0.5/1.5/2.5; clip to [1e-5,6].",
+      "methods": [],
+      "condition": "If small/large",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "main.cpp",
+          "lines": [
+            495,
+            495
+          ],
+          "snippet": "int passes=(a.n<=80?2:1);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            499,
+            499
+          ],
+          "snippet": "double vals[5]={old*.45,old*.7,old,old*1.5,old*2.5};"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            500,
+            500
+          ],
+          "snippet": "double y=std::max(.00001,std::min(6.0,x));"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            535,
+            535
+          ],
+          "snippet": "int nfit=std::min((int)edges.size(),a.n<=1000?40:12);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            539,
+            539
+          ],
+          "snippet": "for(double f:{.5,1.5,2.5})"
+        }
+      ]
+    },
+    {
+      "id": "spr",
+      "title": "Try leaf prune-and-regraft",
+      "detail": "Screen ≤48 patterns by set intersection/union; try the best leaf SPR for up to 2 rounds; require gain >1e-6.",
+      "methods": [
+        "topology_search/local_rearrangement/spr_hill_climbing"
+      ],
+      "condition": "If small",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "main.cpp",
+          "lines": [
+            425,
+            425
+          ],
+          "snippet": "int take=std::min(full_screen?12:48,(int)pats.size());"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            427,
+            427
+          ],
+          "snippet": "for(int round=0;round<2;round++) {"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            377,
+            377
+          ],
+          "snippet": "inter&=m[e.v];uni|=m[e.v];any=true;"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            378,
+            378
+          ],
+          "snippet": "if(inter) m[u]=inter; else {m[u]=uni;if(u!=root)total++;}"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            441,
+            441
+          ],
+          "snippet": "full_screen?likelihood(tr,model,screen):parsimony_score(tr,model.K,screen);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            446,
+            446
+          ],
+          "snippet": "apply_leaf_spr(tr,best); double full=likelihood(tr,model,pats);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            447,
+            447
+          ],
+          "snippet": "if(full>cur+1e-6) {cur=full;}"
+        }
+      ]
+    },
+    {
+      "id": "finalfit",
+      "title": "Fit branches after leaf moves",
+      "detail": "Make one more pass over all edges at ×0.5, ×1 and ×2; clip to [1e-5,6] and retain score gains.",
+      "methods": [],
+      "condition": "If small",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "main.cpp",
+          "lines": [
+            504,
+            504
+          ],
+          "snippet": "cur=spr_search(tr,model,pats,cur);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            506,
+            506
+          ],
+          "snippet": "fit_branches(1);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            463,
+            463
+          ],
+          "snippet": "tr.set_edge_len(u,e.v,bl);cur=best;"
+        }
+      ]
+    },
+    {
+      "id": "output",
+      "title": "Select and write the tree",
+      "detail": "For ≤80 taxa, keep the best-scoring start or the initial tree; write Newick labels and branch lengths.",
+      "methods": [],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "main.cpp",
+          "lines": [
+            565,
+            565
+          ],
+          "snippet": "Tree best=tr; double bestll=-INF;"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            454,
+            454
+          ],
+          "snippet": "if(a.n>180 || a.L>2500) return -INF;"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            573,
+            573
+          ],
+          "snippet": "if(ll>bestll){bestll=ll;best=std::move(cand);}"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            575,
+            575
+          ],
+          "snippet": "tr=std::move(best);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            577,
+            577
+          ],
+          "snippet": "std::ofstream out(argv[2]);"
+        },
+        {
+          "file": "main.cpp",
+          "lines": [
+            579,
+            579
+          ],
+          "snippet": "write_newick_rec(tr,root,-1,out); out<<\";\\n\";"
+        }
+      ]
+    }
+  ],
+  "rows": [
+    [
+      "prepare"
+    ],
+    [
+      "distance"
+    ],
+    [
+      "join"
+    ],
+    [
+      "restart"
+    ],
+    [
+      "model",
+      "patterns"
+    ],
+    [
+      "prefit"
+    ],
+    [
+      "score"
+    ],
+    [
+      "nni"
+    ],
+    [
+      "fit"
+    ],
+    [
+      "spr"
+    ],
+    [
+      "finalfit"
+    ],
+    [
+      "output"
+    ]
+  ],
+  "loops": [
+    {
+      "first_row": 3,
+      "last_row": 10,
+      "label": "4 starts if ≤80 taxa"
+    }
+  ],
+  "bypass": []
+}
