@@ -22,10 +22,12 @@ Rank 17 of 24 in the phylo Software Ranking, feed of 2026-11-11.
 
 *Figure 1. How Tree Likelihood works. Steps of the default run in the benchmark, summarised by an LLM from the benchmarked source, each anchored to code lines. Tags name the ontology slot.*
 
-Constructs a neighbor-joining tree from mismatch distances corrected with a fixed gamma-rate formula.
-For at most 80 sequences and at most 2,500 columns, it compares distance-scaled starts using likelihood, branch-length changes, nearest-neighbor interchanges, and leaf prune-and-regraft moves.
-Inputs with at most 80 sequences and more than 2,500 columns skip that refinement and retain the initial distance tree.
-More than 180 sequences receive a limited likelihood polish on sampled patterns and edges; intermediate sequence counts retain the distance tree.
+- Build neighbor joining from mismatch distances corrected with a fixed gamma-rate formula
+- Refine distance-scaled starts only for at most 80 sequences and at most 2,500 columns
+- Refine with likelihood, branch-length changes, nearest-neighbor interchanges and leaf prune-and-regraft moves
+- Apply limited likelihood polish on sampled patterns and edges above 180 sequences
+- Retain the initial tree for at most 80 sequences with more than 2,500 columns
+- Retain the distance tree for intermediate sequence counts
 
 ## Design compared with established tools
 
